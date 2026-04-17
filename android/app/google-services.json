@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "685310107759",
+    "project_id": "syndic-copropriete-e961f",
+    "storage_bucket": "syndic-copropriete-e961f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:685310107759:android:253b465283c58eb7e7ed9a",
+        "android_client_info": {
+          "package_name": "com.example.copro_mobile_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBn9w40eoegZfy2uvOpVTCdt9Riwq1vt0M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

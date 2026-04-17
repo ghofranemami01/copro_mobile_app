@@ -1,0 +1,1019 @@
+Index: lib/screens/settings/profile_page.dart
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/lib/screens/settings/profile_page.dart b/lib/screens/settings/profile_page.dart
+--- a/lib/screens/settings/profile_page.dart	
++++ b/lib/screens/settings/profile_page.dart	
+@@ -1,197 +1,851 @@
+-// change_password_page.dart
+ import 'package:flutter/material.dart';
++import 'package:http/http.dart' as http;
++
++import '../../services/firestore_service.dart';
+ import '../../services/auth_service.dart';
++import '../../models/user_model.dart';
+ import '../../utils/constants.dart';
++import '../../widgets/custom_app_bar.dart';
++import '../../widgets/loading_screen.dart';
++import '../../widgets/error_screen.dart';
++import 'profile_edit_page.dart';
++import 'change_password_page.dart';
+ 
+-class ChangePasswordPage extends StatefulWidget {
+-  const ChangePasswordPage({super.key});
++class ProfilePage extends StatefulWidget {
++  const ProfilePage({super.key});
+ 
+   @override
+-  State<ChangePasswordPage> createState() => _ChangePasswordPageState();
++  State<ProfilePage> createState() => _ProfilePageState();
+ }
+ 
+-class _ChangePasswordPageState extends State<ChangePasswordPage> {
++class _ProfilePageState extends State<ProfilePage> with TickerProviderStateMixin {
+   final _authService = AuthService();
+-  final _formKey = GlobalKey<FormState>();
+-  final _currentPasswordController = TextEditingController();
+-  final _newPasswordController = TextEditingController();
+-  final _confirmPasswordController = TextEditingController();
++  final _firestoreService = FirestoreService();
++
++  UserModel? _userModel;
++  bool _isLoading = true;
++  bool _hasError = false;
++  String? _errorMessage;
+ 
+-  bool _isLoading = false;
+-  bool _obscureCurrent = true;
+-  bool _obscureNew = true;
+-  bool _obscureConfirm = true;
++  // Clé pour forcer le rafraîchissement de l'image
++  int _imageKey = 0;
++
++  // Animation controllers
++  late AnimationController _fadeController;
++  late Animation<double> _fadeAnimation;
+ 
+   @override
+-  void dispose() {
+-    _currentPasswordController.dispose();
+-    _newPasswordController.dispose();
+-    _confirmPasswordController.dispose();
+-    super.dispose();
++  void initState() {
++    super.initState();
++    _loadUserData();
++
++    // Initialiser les animations
++    _fadeController = AnimationController(
++      vsync: this,
++      duration: const Duration(milliseconds: 800),
++    );
++    _fadeAnimation = CurvedAnimation(
++      parent: _fadeController,
++      curve: Curves.easeInOut,
++    );
++
++    _fadeController.forward();
+   }
+ 
++  // ==================== CHARGEMENT UTILISATEUR ====================
++  Future<void> _loadUserData() async {
++    if (!mounted) return;
++
++    setState(() {
++      _isLoading = true;
++      _hasError = false;
++    });
++
++    try {
++      final user = _authService.currentUser;
++
++      if (user != null) {
++        final userModel = await _firestoreService.getUser(user.uid);
++
++        if (mounted) {
++          // Vider le cache des images pour forcer le rechargement
++          imageCache.clear();
++          imageCache.clearLiveImages();
++
++          // Incrémenter la clé pour forcer le rebuild de l'image
++          _imageKey++;
+ 
++          setState(() {
++            _userModel = userModel;
++            _isLoading = false;
++          });
+ 
++          // Relancer les animations
++          _fadeController.reset();
++          _fadeController.forward();
++
++          // Tester l'image si elle existe (pour debug)
++          if (userModel?.photoUrl?.isNotEmpty == true) {
++            _testImageLoading(userModel!.photoUrl!);
++          }
++        }
++      } else {
++        setState(() {
++          _errorMessage = 'Utilisateur non connecté';
++          _isLoading = false;
++          _hasError = true;
++        });
++      }
++    } catch (e) {
++      if (mounted) {
++        setState(() {
++          _errorMessage = 'Erreur de chargement: $e';
++          _isLoading = false;
++          _hasError = true;
++        });
++      }
++    }
++  }
++
++  // Test de chargement de l'image (pour debug)
++  Future<void> _testImageLoading(String url) async {
++    try {
++      final response = await http.head(Uri.parse(url));
++      print('📸 Test image - Statut: ${response.statusCode}');
++    } catch (e) {
++      print('❌ Erreur test image: $e');
++    }
++  }
++
++  // Formater la date
++  String _formatDate(DateTime? date) {
++    if (date == null) return 'N/A';
++    final months = [
++      'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin',
++      'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'
++    ];
++    return '${date.day} ${months[date.month - 1]} ${date.year}';
++  }
++
++  // Navigation vers la page d'édition
++  Future<void> _navigateToEdit() async {
++    final result = await Navigator.push<bool>(
++      context,
++      MaterialPageRoute(
++        builder: (context) => ProfileEditPage(userModel: _userModel!),
++      ),
++    );
++
++    // Si des modifications ont été faites, recharger les données
++    if (result == true) {
++      await _loadUserData();
++    }
++  }
++
++  // Navigation vers la page de changement de mot de passe
++  void _navigateToChangePassword() {
++    Navigator.push(
++      context,
++      MaterialPageRoute(
++        builder: (context) => const ChangePasswordPage(),
++      ),
++    );
++  }
++
++  // Dialog pour voir l'URL de l'image (debug)
++  void _showImageUrlDialog() {
++    if (_userModel?.photoUrl?.isNotEmpty == true) {
++      showDialog(
++        context: context,
++        builder: (context) => AlertDialog(
++          title: const Text('URL de l\'image'),
++          content: SingleChildScrollView(
++            child: SelectableText(_userModel!.photoUrl!),
++          ),
++          actions: [
++            TextButton(
++              onPressed: () => Navigator.pop(context),
++              child: const Text('Fermer'),
++            ),
++          ],
++        ),
++      );
++    }
++  }
++
++  // ==================== BUILD ====================
+   @override
+   Widget build(BuildContext context) {
++    if (_isLoading) {
++      return const LoadingScreen(message: 'Chargement du profil...');
++    }
++
++    if (_hasError || _userModel == null) {
++      return ErrorScreen(
++        message: _errorMessage ?? 'Erreur de chargement du profil',
++        onRetry: _loadUserData,
++      );
++    }
++
++    final screenSize = MediaQuery.of(context).size;
++    final isSmallScreen = screenSize.width < 900; // Ajusté pour le layout à 2 colonnes
++
+     return Scaffold(
+       backgroundColor: AppColors.background,
+-      appBar: AppBar(
+-        title: const Text('Changer le mot de passe'),
+-        backgroundColor: AppColors.primaryDark,
+-        foregroundColor: Colors.white,
+-        elevation: 0,
++      appBar: CustomAppBar(
++        title: 'Mon Profil',
++        actions: [
++          // Bouton d'édition
++          Container(
++            margin: const EdgeInsets.only(right: 8),
++            decoration: BoxDecoration(
++              color: Colors.white.withOpacity(0.2),
++              borderRadius: BorderRadius.circular(12),
++            ),
++            child: IconButton(
++              onPressed: _navigateToEdit,
++              icon: const Icon(Icons.edit_outlined, color: Colors.white),
++              tooltip: 'Modifier le profil',
++            ),
++          ),
++          // Bouton de déconnexion
++          Container(
++            margin: const EdgeInsets.only(right: 8),
++            decoration: BoxDecoration(
++              color: Colors.white.withOpacity(0.2),
++              borderRadius: BorderRadius.circular(12),
++            ),
++            child: IconButton(
++              onPressed: _showLogoutDialog,
++              icon: const Icon(Icons.logout_outlined, color: Colors.white),
++              tooltip: 'Se déconnecter',
++            ),
++          ),
++        ],
+       ),
+       body: Center(
+-        child: SingleChildScrollView(
+-          padding: const EdgeInsets.all(20),
+-          child: Container(
+-            constraints: const BoxConstraints(maxWidth: 500),
+-            child: Form(
+-              key: _formKey,
+-              child: Column(
+-                children: [
+-                  // Icône
+-                  Container(
+-                    padding: const EdgeInsets.all(20),
+-                    decoration: BoxDecoration(
+-                      color: AppColors.primaryDark.withOpacity(0.1),
+-                      shape: BoxShape.circle,
+-                    ),
+-                    child: const Icon(
+-                      Icons.lock_outline,
+-                      size: 50,
+-                      color: AppColors.primaryDark,
+-                    ),
+-                  ),
+-
+-                  const SizedBox(height: 24),
+-
+-                  // Titre
+-                  const Text(
+-                    'Modifier votre mot de passe',
+-                    style: TextStyle(
+-                      fontSize: 20,
+-                      fontWeight: FontWeight.bold,
+-                      color: AppColors.textPrimary,
+-                    ),
+-                  ),
+-
+-                  const SizedBox(height: 8),
+-
+-                  const Text(
+-                    'Choisissez un mot de passe sécurisé',
+-                    style: TextStyle(
+-                      fontSize: 14,
+-                      color: AppColors.textSecondary,
+-                    ),
+-                  ),
+-
+-                  const SizedBox(height: 32),
+-
+-                  // Mot de passe actuel
+-                  _buildPasswordField(
+-                    controller: _currentPasswordController,
+-                    label: 'Mot de passe actuel',
+-                    obscure: _obscureCurrent,
+-                    onToggle: () => setState(() => _obscureCurrent = !_obscureCurrent),
+-                    validator: (value) {
+-                      if (value == null || value.isEmpty) {
+-                        return 'Veuillez entrer votre mot de passe actuel';
+-                      }
+-                      return null;
+-                    },
+-                  ),
+-
+-                  const SizedBox(height: 16),
+-
+-                  // Nouveau mot de passe
+-                  _buildPasswordField(
+-                    controller: _newPasswordController,
+-                    label: 'Nouveau mot de passe',
+-                    obscure: _obscureNew,
+-                    onToggle: () => setState(() => _obscureNew = !_obscureNew),
+-                    validator: (value) {
+-                      if (value == null || value.isEmpty) {
+-                        return 'Veuillez entrer un nouveau mot de passe';
+-                      }
+-                      if (value.length < 6) {
+-                        return 'Le mot de passe doit contenir au moins 6 caractères';
+-                      }
+-                      return null;
+-                    },
+-                  ),
+-
+-                  const SizedBox(height: 16),
+-
+-                  // Confirmation
+-                  _buildPasswordField(
+-                    controller: _confirmPasswordController,
+-                    label: 'Confirmer le mot de passe',
+-                    obscure: _obscureConfirm,
+-                    onToggle: () => setState(() => _obscureConfirm = !_obscureConfirm),
+-                    validator: (value) {
+-                      if (value == null || value.isEmpty) {
+-                        return 'Veuillez confirmer le mot de passe';
+-                      }
+-                      if (value != _newPasswordController.text) {
+-                        return 'Les mots de passe ne correspondent pas';
+-                      }
+-                      return null;
+-                    },
+-                  ),
+-
+-                  const SizedBox(height: 32),
+-
+-                  // Bouton de validation
+-                  SizedBox(
+-                    width: double.infinity,
+-                    height: 54,
+-
+-                  ),
+-                ],
++        child: ConstrainedBox(
++          constraints: const BoxConstraints(maxWidth: 1400),
++          child: FadeTransition(
++            opacity: _fadeAnimation,
++            child: isSmallScreen
++                ? _buildMobileLayout()
++                : _buildDesktopLayout(),
++          ),
++        ),
++      ),
++    );
++  }
++
++  // ==================== LAYOUTS ====================
++
++  /// Layout pour desktop (2 colonnes)
++  Widget _buildDesktopLayout() {
++    return Padding(
++      padding: const EdgeInsets.all(24),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          // Colonne de gauche - Photo de profil et informations principales
++          Expanded(
++            flex: 4,
++            child: _buildLeftColumn(),
++          ),
++          const SizedBox(width: 24),
++          // Colonne de droite - Informations détaillées
++          Expanded(
++            flex: 6,
++            child: _buildRightColumn(),
++          ),
++        ],
++      ),
++    );
++  }
++
++  /// Layout pour mobile (1 colonne)
++  Widget _buildMobileLayout() {
++    return SingleChildScrollView(
++      padding: const EdgeInsets.all(16),
++      child: Column(
++        children: [
++          _buildLeftColumn(),
++          const SizedBox(height: 16),
++          _buildRightColumn(),
++        ],
++      ),
++    );
++  }
++
++  // ==================== COLONNES ====================
++
++  /// Colonne de gauche - Photo et informations principales
++  Widget _buildLeftColumn() {
++    return Column(
++      children: [
++        // Carte de profil avec photo
++        _buildProfileCard(),
++
++        const SizedBox(height: 16),
++
++        // Statistiques rapides
++        _buildQuickStats(),
++      ],
++    );
++  }
++
++  /// Colonne de droite - Informations détaillées en lecture seule
++  Widget _buildRightColumn() {
++    return Column(
++      children: [
++        // Informations personnelles
++        _buildPersonalInfoCard(),
++
++        const SizedBox(height: 16),
++
++        // Informations résidence
++        _buildResidenceCard(),
++
++        const SizedBox(height: 16),
++
++        // Informations de compte
++        _buildAccountInfoCard(),
++
++        const SizedBox(height: 16),
++
++        // Carte de changement de mot de passe
++        _buildPasswordChangeCard(),
++      ],
++    );
++  }
++
++  // ==================== WIDGETS ====================
++
++  /// Carte de profil avec photo
++  Widget _buildProfileCard() {
++    return Container(
++      width: double.infinity,
++      padding: const EdgeInsets.all(24),
++      decoration: BoxDecoration(
++        gradient: const LinearGradient(
++          colors: [AppColors.primaryDark, AppColors.primaryLight],
++          begin: Alignment.topLeft,
++          end: Alignment.bottomRight,
++        ),
++        borderRadius: BorderRadius.circular(30),
++        boxShadow: [
++          BoxShadow(
++            color: AppColors.primaryDark.withOpacity(0.3),
++            blurRadius: 20,
++            offset: const Offset(0, 10),
++          ),
++        ],
++      ),
++      child: Column(
++        children: [
++          // Avatar avec badge
++          Stack(
++            children: [
++              Container(
++                width: 120,
++                height: 120,
++                decoration: BoxDecoration(
++                  shape: BoxShape.circle,
++                  border: Border.all(
++                    color: Colors.white,
++                    width: 3,
++                  ),
++                  boxShadow: [
++                    BoxShadow(
++                      color: Colors.black.withOpacity(0.1),
++                      blurRadius: 10,
++                      spreadRadius: 2,
++                    ),
++                  ],
++                ),
++                child: _buildAvatar(),
++              ),
++              Positioned(
++                bottom: 0,
++                right: 0,
++                child: Container(
++                  padding: const EdgeInsets.all(4),
++                  decoration: const BoxDecoration(
++                    color: AppColors.success,
++                    shape: BoxShape.circle,
++                  ),
++                  child: const Icon(
++                    Icons.check,
++                    color: Colors.white,
++                    size: 20,
++                  ),
++                ),
++              ),
++            ],
++          ),
++
++          const SizedBox(height: 16),
++
++          // Nom et rôle
++          Text(
++            _userModel!.fullName ?? 'Nom non défini',
++            style: const TextStyle(
++              fontSize: 24,
++              fontWeight: FontWeight.bold,
++              color: Colors.white,
++            ),
++            textAlign: TextAlign.center,
++          ),
++
++          const SizedBox(height: 8),
++
++          Container(
++            padding: const EdgeInsets.symmetric(
++              horizontal: 16,
++              vertical: 6,
++            ),
++            decoration: BoxDecoration(
++              color: Colors.white.withOpacity(0.2),
++              borderRadius: BorderRadius.circular(30),
++            ),
++            child: Text(
++              _userModel!.selectedRole,
++              style: const TextStyle(
++                color: Colors.white,
++                fontSize: 14,
++                fontWeight: FontWeight.w500,
++              ),
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  /// Widget pour l'avatar
++  Widget _buildAvatar() {
++    final hasPhoto = _userModel?.photoUrl?.isNotEmpty == true;
++
++    return ClipOval(
++      child: hasPhoto
++          ? Image.network(
++        _userModel!.photoUrl!,
++        key: ValueKey('avatar_$_imageKey'),
++        fit: BoxFit.cover,
++        width: 120,
++        height: 120,
++        loadingBuilder: (context, child, loadingProgress) {
++          if (loadingProgress == null) return child;
++          return Center(
++            child: CircularProgressIndicator(
++              strokeWidth: 2,
++              value: loadingProgress.expectedTotalBytes != null
++                  ? loadingProgress.cumulativeBytesLoaded /
++                  loadingProgress.expectedTotalBytes!
++                  : null,
++              color: Colors.white,
++            ),
++          );
++        },
++        errorBuilder: (context, error, stackTrace) {
++          return _buildInitialAvatar();
++        },
++      )
++          : _buildInitialAvatar(),
++    );
++  }
++
++  /// Avatar par défaut avec initiale
++  Widget _buildInitialAvatar() {
++    return Container(
++      width: 120,
++      height: 120,
++      color: Colors.white.withOpacity(0.2),
++      child: Center(
++        child: Text(
++          (_userModel!.fullName ?? _userModel!.email)[0].toUpperCase(),
++          style: const TextStyle(
++            fontSize: 48,
++            fontWeight: FontWeight.bold,
++            color: Colors.white,
++          ),
++        ),
++      ),
++    );
++  }
++
++  /// Statistiques rapides
++  Widget _buildQuickStats() {
++    return Container(
++      width: double.infinity,
++      padding: const EdgeInsets.all(20),
++      decoration: BoxDecoration(
++        color: Colors.white,
++        borderRadius: BorderRadius.circular(20),
++        boxShadow: [
++          BoxShadow(
++            color: Colors.black.withOpacity(0.02),
++            blurRadius: 10,
++            offset: const Offset(0, 5),
++          ),
++        ],
++      ),
++      child: Column(
++        children: [
++          _buildStatRow(
++            'Email',
++            _userModel!.email,
++            Icons.email_outlined,
++          ),
++          const Divider(height: 16),
++          _buildStatRow(
++            'Téléphone',
++            _userModel!.phone?.isNotEmpty == true
++                ? _userModel!.phone!
++                : 'Non renseigné',
++            Icons.phone_outlined,
++          ),
++          const Divider(height: 16),
++          _buildStatRow(
++            'Membre depuis',
++            _formatDate(_userModel!.createdAt),
++            Icons.calendar_today_outlined,
++          ),
++        ],
++      ),
++    );
++  }
++
++  /// Ligne de statistique
++  Widget _buildStatRow(String label, String value, IconData icon) {
++    return Row(
++      children: [
++        Container(
++          padding: const EdgeInsets.all(8),
++          decoration: BoxDecoration(
++            color: AppColors.primaryDark.withOpacity(0.1),
++            borderRadius: BorderRadius.circular(10),
++          ),
++          child: Icon(icon, color: AppColors.primaryDark, size: 18),
++        ),
++        const SizedBox(width: 12),
++        Expanded(
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              Text(
++                label,
++                style: const TextStyle(
++                  fontSize: 12,
++                  color: AppColors.textSecondary,
++                ),
++              ),
++              Text(
++                value,
++                style: const TextStyle(
++                  fontSize: 14,
++                  fontWeight: FontWeight.w500,
++                  color: AppColors.textPrimary,
++                ),
++                maxLines: 1,
++                overflow: TextOverflow.ellipsis,
++              ),
++            ],
++          ),
++        ),
++      ],
++    );
++  }
++
++  /// Carte d'informations personnelles (lecture seule)
++  Widget _buildPersonalInfoCard() {
++    return _buildInfoCard(
++      title: 'Informations personnelles',
++      icon: Icons.person_outline,
++      color: AppColors.primaryDark,
++      children: [
++        _buildReadOnlyField(
++          'Nom complet',
++          _userModel!.fullName ?? 'Non renseigné',
++        ),
++        _buildReadOnlyField(
++          'Email',
++          _userModel!.email,
++        ),
++        _buildReadOnlyField(
++          'Téléphone',
++          _userModel!.phone?.isNotEmpty == true
++              ? _userModel!.phone!
++              : 'Non renseigné',
++        ),
++      ],
++    );
++  }
++
++  /// Carte d'informations de résidence (lecture seule)
++  Widget _buildResidenceCard() {
++    return _buildInfoCard(
++      title: 'Résidence',
++      icon: Icons.apartment_outlined,
++      color: AppColors.accentBlue,
++      children: [
++        _buildReadOnlyField(
++          'Résidence',
++          _userModel!.residence,
++        ),
++        _buildReadOnlyField(
++          'Bâtiment',
++          _userModel!.building?.isNotEmpty == true
++              ? _userModel!.building!
++              : 'Non renseigné',
++        ),
++        _buildReadOnlyField(
++          'Appartement',
++          _userModel!.apartment?.isNotEmpty == true
++              ? _userModel!.apartment!
++              : 'Non renseigné',
++        ),
++        Row(
++          children: [
++            Expanded(
++              child: _buildReadOnlyField(
++                'Étage',
++                _userModel!.floor > 0 ? '${_userModel!.floor}' : 'Non renseigné',
++              ),
++            ),
++            const SizedBox(width: 12),
++            Expanded(
++              child: _buildReadOnlyField(
++                'Parking',
++                _userModel!.hasParking ? 'Oui' : 'Non',
++              ),
++            ),
++          ],
++        ),
++      ],
++    );
++  }
++
++  /// Carte d'informations de compte (lecture seule)
++  Widget _buildAccountInfoCard() {
++    return _buildInfoCard(
++      title: 'Informations du compte',
++      icon: Icons.security_outlined,
++      color: AppColors.warning,
++      children: [
++        _buildReadOnlyField(
++          'Rôle',
++          _userModel!.selectedRole,
++        ),
++        _buildReadOnlyField(
++          'Date d\'inscription',
++          _formatDate(_userModel!.createdAt),
++        ),
++        _buildReadOnlyField(
++          'Statut',
++          'Actif',
++          valueColor: AppColors.success,
++        ),
++      ],
++    );
++  }
++
++  /// Carte de changement de mot de passe
++  Widget _buildPasswordChangeCard() {
++    return Card(
++      elevation: 0,
++      shape: RoundedRectangleBorder(
++        borderRadius: BorderRadius.circular(16),
++      ),
++      child: InkWell(
++        onTap: _navigateToChangePassword,
++        borderRadius: BorderRadius.circular(16),
++        child: Padding(
++          padding: const EdgeInsets.all(16),
++          child: Row(
++            children: [
++              Container(
++                padding: const EdgeInsets.all(12),
++                decoration: BoxDecoration(
++                  color: AppColors.warning.withOpacity(0.1),
++                  borderRadius: BorderRadius.circular(12),
++                ),
++                child: const Icon(
++                  Icons.lock_outline,
++                  color: AppColors.warning,
++                  size: 24,
++                ),
++              ),
++              const SizedBox(width: 16),
++              Expanded(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: const [
++                    Text(
++                      'Changer le mot de passe',
++                      style: TextStyle(
++                        fontSize: 16,
++                        fontWeight: FontWeight.w600,
++                        color: AppColors.textPrimary,
++                      ),
++                    ),
++                    SizedBox(height: 4),
++                    Text(
++                      'Mettez à jour votre mot de passe pour plus de sécurité',
++                      style: TextStyle(
++                        fontSize: 13,
++                        color: AppColors.textSecondary,
++                      ),
++                    ),
++                  ],
++                ),
++              ),
++              Container(
++                padding: const EdgeInsets.all(8),
++                decoration: BoxDecoration(
++                  color: AppColors.warning.withOpacity(0.1),
++                  shape: BoxShape.circle,
++                ),
++                child: const Icon(
++                  Icons.arrow_forward,
++                  color: AppColors.warning,
++                  size: 20,
++                ),
+               ),
+-            ),
++            ],
+           ),
+         ),
+       ),
+     );
+   }
+ 
+-  Widget _buildPasswordField({
+-    required TextEditingController controller,
+-    required String label,
+-    required bool obscure,
+-    required VoidCallback onToggle,
+-    required String? Function(String?) validator,
++  /// Widget de carte d'information générique
++  Widget _buildInfoCard({
++    required String title,
++    required IconData icon,
++    required Color color,
++    required List<Widget> children,
+   }) {
+     return Container(
++      width: double.infinity,
+       decoration: BoxDecoration(
+         color: Colors.white,
+-        borderRadius: BorderRadius.circular(12),
+-        border: Border.all(color: AppColors.divider),
++        borderRadius: BorderRadius.circular(20),
++        boxShadow: [
++          BoxShadow(
++            color: Colors.black.withOpacity(0.02),
++            blurRadius: 10,
++            offset: const Offset(0, 5),
++          ),
++        ],
+       ),
+-      child: TextFormField(
+-        controller: controller,
+-        obscureText: obscure,
+-        validator: validator,
+-        decoration: InputDecoration(
+-          labelText: label,
+-          labelStyle: const TextStyle(color: AppColors.textSecondary),
+-          border: OutlineInputBorder(
+-            borderRadius: BorderRadius.circular(12),
+-            borderSide: BorderSide.none,
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Padding(
++            padding: const EdgeInsets.all(20),
++            child: Row(
++              children: [
++                Container(
++                  padding: const EdgeInsets.all(8),
++                  decoration: BoxDecoration(
++                    color: color.withOpacity(0.1),
++                    borderRadius: BorderRadius.circular(12),
++                  ),
++                  child: Icon(icon, color: color, size: 20),
++                ),
++                const SizedBox(width: 12),
++                Text(
++                  title,
++                  style: const TextStyle(
++                    fontSize: 16,
++                    fontWeight: FontWeight.bold,
++                    color: AppColors.textPrimary,
++                  ),
++                ),
++              ],
++            ),
+           ),
+-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+-          suffixIcon: IconButton(
+-            icon: Icon(
+-              obscure ? Icons.visibility_off : Icons.visibility,
+-              color: AppColors.textSecondary,
+-            ),
+-            onPressed: onToggle,
+-          ),
+-        ),
++          ...children,
++        ],
++      ),
++    );
++  }
++
++  /// Champ en lecture seule
++  Widget _buildReadOnlyField(String label, String value, {Color? valueColor}) {
++    return Padding(
++      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
++      child: Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Expanded(
++            flex: 3,
++            child: Text(
++              label,
++              style: const TextStyle(
++                color: AppColors.textSecondary,
++                fontSize: 14,
++              ),
++            ),
++          ),
++          Expanded(
++            flex: 5,
++            child: Text(
++              value,
++              style: TextStyle(
++                fontWeight: FontWeight.w500,
++                fontSize: 14,
++                color: valueColor ?? AppColors.textPrimary,
++              ),
++              textAlign: TextAlign.right,
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  /// Dialogue de déconnexion
++  void _showLogoutDialog() {
++    showDialog(
++      context: context,
++      builder: (context) => AlertDialog(
++        title: const Text('Déconnexion'),
++        content: const Text('Voulez-vous vraiment vous déconnecter ?'),
++        shape: RoundedRectangleBorder(
++          borderRadius: BorderRadius.circular(20),
++        ),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('Annuler'),
++          ),
++          ElevatedButton(
++            onPressed: () async {
++              Navigator.pop(context);
++              await _authService.signOut();
++              if (mounted) {
++                Navigator.pushReplacementNamed(context, '/login');
++              }
++            },
++            style: ElevatedButton.styleFrom(
++              backgroundColor: AppColors.error,
++              shape: RoundedRectangleBorder(
++                borderRadius: BorderRadius.circular(12),
++              ),
++            ),
++            child: const Text('Se déconnecter'),
++          ),
++        ],
+       ),
+     );
+   }
++
++  @override
++  void dispose() {
++    _fadeController.dispose();
++    imageCache.clear();
++    imageCache.clearLiveImages();
++    super.dispose();
++  }
+ }
+\ No newline at end of file
