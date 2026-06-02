@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'auth/first_login_change_password.dart';
 import 'auth/login_page.dart';
-import 'role_selection/role_selection_page.dart';
 import 'home/home_page.dart';
 import 'home/admin_home_page.dart';
 import '../services/auth_service.dart';
@@ -78,9 +77,7 @@ class _SplashScreenState extends State<SplashScreen>
 
           if (firstLogin) {
             _navigateToFirstLogin(currentUser, roles, selectedRole);
-          } else if (roles.length > 1) {
-            _navigateToRoleSelection(currentUser, roles, selectedRole);
-          } else {
+          }  else {
             _navigateToHome(selectedRole);
           }
         } else {
@@ -119,29 +116,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  void _navigateToRoleSelection(User user, List<String> roles, String? selectedRole) {
-    Navigator.pushReplacement(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            RoleSelectionPage(
-              user: user,
-              availableRoles: roles,
-              selectedRole: selectedRole,
-            ),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          const begin = Offset(1.0, 0.0);
-          const end = Offset.zero;
-          const curve = Curves.easeInOutCubic;
-          var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
-          return SlideTransition(
-            position: animation.drive(tween),
-            child: child,
-          );
-        },
-      ),
-    );
-  }
+
 
   void _navigateToHome(String role) {
     Widget homePage = role == 'Administrateur'

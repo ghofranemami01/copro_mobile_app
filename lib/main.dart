@@ -1,9 +1,8 @@
 import 'package:copro_mobile_app/screens/auth/login_page.dart';
-import 'package:copro_mobile_app/screens/home/admin_home_page.dart';
-import 'package:copro_mobile_app/screens/home/home_page.dart';
+import 'package:copro_mobile_app/screens/home/RoleBasedHomePage.dart';
 import 'package:copro_mobile_app/screens/splash_screen.dart';
 import 'package:copro_mobile_app/theme/app_theme.dart';
-import 'package:copro_mobile_app/utils/theme.dart' hide AppTheme;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'firebase_options.dart';
@@ -31,13 +30,24 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'SyndiPRO',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        fontFamily: 'Poppins',
+        visualDensity: VisualDensity.adaptivePlatformDensity,
+      ),
       initialRoute: '/',
       routes: {
         '/': (context) => const SplashScreen(),
         '/login': (context) => const LoginPage(),
-        '/home': (context) => const HomePage(),
-        '/admin': (context) => const AdminHomePage(),
+      },
+      onGenerateRoute: (settings) {
+        if (settings.name == '/home') {
+          return MaterialPageRoute(
+            builder: (context) => const RoleBasedHomePage(),
+            settings: settings,
+          );
+        }
+        return null;
       },
     );
   }

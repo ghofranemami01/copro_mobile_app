@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../role_selection/role_selection_page.dart';
+import '../home/admin_home_page.dart';
 import '../home/home_page.dart';
 
 class FirstLoginChangePasswordPage extends StatefulWidget {
@@ -159,18 +159,7 @@ class _FirstLoginChangePasswordPageState extends State<FirstLoginChangePasswordP
     if (widget.availableRoles.length > 1) {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder: (context) => RoleSelectionPage(
-            user: widget.user,
-            availableRoles: widget.availableRoles,
-            selectedRole: widget.selectedRole,
-          ),
-        ),
-      );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomePage()),
+        MaterialPageRoute(builder: (context) => const AdminHomePage()),
       );
     }
   }

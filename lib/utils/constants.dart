@@ -22,7 +22,17 @@ class AppColors {
   static const Color roleTresorier = Color(0xFF3F5E9C);
   static const Color rolePresident = Color(0xFF5A7BBF);
   static const Color roleGardien = Color(0xFF7C9AD9);
-
+  static const Color primaryDark1 = Color(0xFF1A237E);
+  static const Color primaryLight1 = Color(0xFF3949AB);
+  static const Color accentBlue1 = Color(0xFF2196F3);
+  static const Color success1 = Color(0xFF4CAF50);
+  static const Color error1 = Color(0xFFF44336);
+  static const Color warning1 = Color(0xFFFF9800);
+  static const Color info1 = Color(0xFF2196F3);
+  static const Color background1 = Color(0xFFF5F5F5);
+  static const Color textPrimary1 = Color(0xFF212121);
+  static const Color textSecondary1 = Color(0xFF757575);
+  static const Color divider1 = Color(0xFFBDBDBD);
 }
 
 class AppStrings {

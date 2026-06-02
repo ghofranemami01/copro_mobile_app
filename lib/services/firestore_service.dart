@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/user_model.dart';
 import '../models/settings_model.dart';
@@ -19,6 +21,9 @@ class FirestoreService {
   CollectionReference get _chargesRef => _firestore.collection('charges');
   CollectionReference get _worksRef => _firestore.collection('travaux');
   CollectionReference get _documentsRef => _firestore.collection('documents');
+  CollectionReference get _paymentAllocationsRef => _firestore.collection('paiement_allocations');
+  CollectionReference get _chargeRepartitionsRef => _firestore.collection('charge_repartitions');
+  CollectionReference get _dettesRef => _firestore.collection('dettes');
 
   // Cloudinary configuration
   final String _cloudName = 'dwbcn1kui';
@@ -29,6 +34,49 @@ class FirestoreService {
   // Timeout pour les requêtes
   final Duration _timeout = const Duration(seconds: 30);
 
+  // Indicateur d'initialisation
+  bool _isInitialized = false;
+
+  // ========== INITIALISATION ==========
+
+  /// Initialise le service Firestore avec les bonnes configurations
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    try {
+      // Configuration pour la synchronisation
+      if (!kIsWeb) {
+        // Mobile: Activer la persistance pour le offline
+         _firestore.settings = const Settings(
+          persistenceEnabled: true,
+          cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+        );
+      }
+
+      _isInitialized = true;
+      print('✅ FirestoreService initialisé avec succès');
+    } catch (e) {
+      print('❌ Erreur lors de l\'initialisation: $e');
+    }
+  }
+  Future<void> addPaymentAllocation({
+    required String paiementId,
+    required String detteId,
+    required double montantAlloue,
+    required int ordrePriorite,
+  }) async {
+    final allocationData = {
+      'id': _firestore.collection('paiement_allocations').doc().id,
+      'paiementId': paiementId,
+      'detteId': detteId,
+      'montant_alloue': montantAlloue,
+      'ordre_priorite': ordrePriorite,
+      'date_allocation': DateTime.now().toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+
+    await _firestore.collection('paiement_allocations').add(allocationData);
+  }
   // ========== GESTIONNAIRE D'ERREURS ==========
   Future<T> _handleRequest<T>(Future<T> Function() request, {T? defaultValue}) async {
     try {
@@ -41,6 +89,157 @@ class FirestoreService {
       print('❌ Erreur Firestore: $e');
       if (defaultValue != null) return defaultValue;
       rethrow;
+    }
+  }
+
+  // ========== STREAMS EN TEMPS RÉEL ==========
+
+  /// Stream des paiements en temps réel
+  Stream<List<Map<String, dynamic>>> streamPayments() {
+    return _paymentsRef
+        .orderBy('datePaiement', descending: true)
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des appartements en temps réel
+  Stream<List<Map<String, dynamic>>> streamApartments() {
+    return _apartmentsRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des résidences en temps réel
+  Stream<List<Map<String, dynamic>>> streamResidences() {
+    return _residencesRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des charges en temps réel
+  Stream<List<Map<String, dynamic>>> streamCharges() {
+    return _chargesRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des répartitions de charges en temps réel
+  Stream<List<Map<String, dynamic>>> streamChargeRepartitions() {
+    return _chargeRepartitionsRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des dettes en temps réel
+  Stream<List<Map<String, dynamic>>> streamDettes() {
+    return _dettesRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream des allocations de paiement en temps réel
+  Stream<List<Map<String, dynamic>>> streamPaymentAllocations() {
+    return _paymentAllocationsRef
+        .snapshots()
+        .map((snapshot) {
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    });
+  }
+
+  /// Stream de l'utilisateur courant
+  Stream<Map<String, dynamic>?> streamCurrentUser(String uid) {
+    return _usersRef
+        .doc(uid)
+        .snapshots()
+        .map((doc) {
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'uid': doc.id,
+          ...data,
+        };
+      }
+      return null;
+    });
+  }
+
+  // ========== FORCER LA SYNCHRONISATION ==========
+
+  /// Force la synchronisation avec le serveur
+  Future<void> forceSync() async {
+    try {
+      await _firestore.disableNetwork();
+      await Future.delayed(const Duration(milliseconds: 500));
+      await _firestore.enableNetwork();
+      print('✅ Synchronisation forcée');
+    } catch (e) {
+      print('❌ Erreur lors de la synchronisation: $e');
+    }
+  }
+
+  /// Vide le cache persistant (mobile uniquement)
+  Future<void> clearCache() async {
+    if (!kIsWeb) {
+      try {
+        await _firestore.clearPersistence();
+        print('✅ Cache vidé');
+      } catch (e) {
+        print('❌ Erreur lors du vidage du cache: $e');
+      }
     }
   }
 
@@ -116,16 +315,94 @@ class FirestoreService {
     }, defaultValue: []);
   }
 
+  // ========== CURRENT USER ==========
+
+  /// Récupère l'utilisateur actuellement connecté
+  Future<Map<String, dynamic>?> getCurrentUser() async {
+    return _handleRequest(() async {
+      final auth = FirebaseAuth.instance;
+      final currentUser = auth.currentUser;
+
+      if (currentUser == null) {
+        print('❌ Aucun utilisateur connecté');
+        return null;
+      }
+
+      final userId = currentUser.uid;
+      print('🟢 Récupération de l\'utilisateur connecté: $userId');
+
+      final doc = await _usersRef.doc(userId).get();
+
+      if (!doc.exists) {
+        print('❌ Document utilisateur non trouvé pour: $userId');
+        return null;
+      }
+
+      final data = doc.data() as Map<String, dynamic>;
+      data['id'] = doc.id;
+      data['uid'] = userId;
+
+      final normalizedData = _normalizeUserData(data);
+
+      print('✅ Utilisateur récupéré: ${normalizedData['fullName'] ?? normalizedData['fullname'] ?? 'Nom inconnu'}');
+
+      return normalizedData;
+    }, defaultValue: null);
+  }
+
+  /// Normalise les données utilisateur
+  Map<String, dynamic> _normalizeUserData(Map<String, dynamic> data) {
+    final normalized = Map<String, dynamic>.from(data);
+
+    // Normaliser le nom complet
+    if (normalized['fullName'] == null || normalized['fullName'].toString().isEmpty) {
+      if (normalized['fullname'] != null && normalized['fullname'].toString().isNotEmpty) {
+        normalized['fullName'] = normalized['fullname'];
+      } else if (normalized['name'] != null && normalized['name'].toString().isNotEmpty) {
+        normalized['fullName'] = normalized['name'];
+      } else if (normalized['displayName'] != null && normalized['displayName'].toString().isNotEmpty) {
+        normalized['fullName'] = normalized['displayName'];
+      }
+    }
+
+    // Normaliser le numéro d'appartement
+    if (normalized['apartmentNumber'] == null || normalized['apartmentNumber'].toString().isEmpty) {
+      if (normalized['lot'] != null && normalized['lot'].toString().isNotEmpty) {
+        normalized['apartmentNumber'] = normalized['lot'];
+      } else if (normalized['apartment'] != null && normalized['apartment'].toString().isNotEmpty) {
+        normalized['apartmentNumber'] = normalized['apartment'];
+      } else if (normalized['appartement'] != null && normalized['appartement'].toString().isNotEmpty) {
+        normalized['apartmentNumber'] = normalized['appartement'];
+      }
+    }
+
+    // Normaliser le bâtiment
+    if (normalized['building'] == null || normalized['building'].toString().isEmpty) {
+      if (normalized['batiment'] != null && normalized['batiment'].toString().isNotEmpty) {
+        normalized['building'] = normalized['batiment'];
+      } else if (normalized['bloc'] != null && normalized['bloc'].toString().isNotEmpty) {
+        normalized['building'] = normalized['bloc'];
+      }
+    }
+
+    // Normaliser l'étage
+    if (normalized['floor'] == null) {
+      if (normalized['etage'] != null) {
+        normalized['floor'] = normalized['etage'];
+      }
+    }
+
+    return normalized;
+  }
+
   Future<void> createUser(UserModel user) async {
     return _handleRequest(() async {
       await _usersRef.doc(user.uid).set(user.toMap());
 
-      // Créer les sous-collections
       await _usersRef.doc(user.uid).collection('settings').doc('preferences').set(
           SettingsModel(userId: user.uid).toMap()
       );
 
-      // Normaliser les champs après création
       await normalizeUserFields(user.uid);
     });
   }
@@ -135,7 +412,6 @@ class FirestoreService {
       print('🟡 FirestoreService.updateUser - userId: $userId');
       print('🟡 FirestoreService.updateUser - data: $data');
 
-      // Nettoyer les données (enlever les valeurs null si nécessaire)
       final cleanData = <String, dynamic>{};
       data.forEach((key, value) {
         if (value != null) {
@@ -143,24 +419,17 @@ class FirestoreService {
         }
       });
 
-      // Ajouter le timestamp
       cleanData['updatedAt'] = FieldValue.serverTimestamp();
 
       print('🟢 FirestoreService.updateUser - cleanData: $cleanData');
 
       await _usersRef.doc(userId).update(cleanData);
 
-      // Logger l'activité (mais sans les données sensibles)
       final logDetails = Map<String, dynamic>.from(data);
       logDetails.removeWhere((key, value) =>
-      key == 'password' ||
-          key == 'token' ||
-          key.contains('secret')
-      );
+      key == 'password' || key == 'token' || key.contains('secret'));
 
       await logActivity(userId, 'profile_updated', details: logDetails);
-
-      // Normaliser après mise à jour
       await normalizeUserFields(userId);
 
       print('✅ FirestoreService.updateUser - Succès');
@@ -260,7 +529,7 @@ class FirestoreService {
   // ========== NOTIFICATIONS ==========
   Future<List<Map<String, dynamic>>> getUserNotifications(String userId, {bool unreadOnly = false}) async {
     return _handleRequest(() async {
-      var query = _usersRef
+      Query query = _usersRef
           .doc(userId)
           .collection('notifications')
           .orderBy('timestamp', descending: true);
@@ -382,8 +651,6 @@ class FirestoreService {
   }
 
   // ========== BUILDINGS ==========
-
-  /// Récupérer tous les bâtiments
   Future<List<Map<String, dynamic>>> getAllBuildings() async {
     return _handleRequest(() async {
       final query = await _buildingsRef.get();
@@ -435,13 +702,15 @@ class FirestoreService {
   // ========== APARTMENTS ==========
   Future<Map<String, dynamic>?> getApartmentByUserId(String userId) async {
     return _handleRequest(() async {
-      var query = await _apartmentsRef
+      QuerySnapshot query = await _apartmentsRef
           .where('proprietaireId', isEqualTo: userId)
           .limit(1)
           .get();
 
       if (query.docs.isNotEmpty) {
-        return query.docs.first.data() as Map<String, dynamic>;
+        final data = query.docs.first.data() as Map<String, dynamic>;
+        data['id'] = query.docs.first.id;
+        return data;
       }
 
       query = await _apartmentsRef
@@ -450,7 +719,9 @@ class FirestoreService {
           .get();
 
       if (query.docs.isNotEmpty) {
-        return query.docs.first.data() as Map<String, dynamic>;
+        final data = query.docs.first.data() as Map<String, dynamic>;
+        data['id'] = query.docs.first.id;
+        return data;
       }
 
       return null;
@@ -582,9 +853,44 @@ class FirestoreService {
     }, defaultValue: []);
   }
 
+  // ========== PAIEMENT_ALLOCATIONS ==========
+  Future<List<Map<String, dynamic>>> getAllPaymentAllocations() async {
+    return _handleRequest(() async {
+      final query = await _paymentAllocationsRef.get();
+      return query.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        data['id'] = doc.id;
+        return data;
+      }).toList();
+    }, defaultValue: []);
+  }
+
+  // ========== CHARGE_REPARTITIONS ==========
+  Future<List<Map<String, dynamic>>> getAllChargeRepartitions() async {
+    return _handleRequest(() async {
+      final query = await _chargeRepartitionsRef.get();
+      return query.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        data['id'] = doc.id;
+        return data;
+      }).toList();
+    }, defaultValue: []);
+  }
+
+  // ========== DETTES ==========
+  Future<List<Map<String, dynamic>>> getAllDettes() async {
+    return _handleRequest(() async {
+      final query = await _dettesRef.get();
+      return query.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        data['id'] = doc.id;
+        return data;
+      }).toList();
+    }, defaultValue: []);
+  }
+
   // ========== MIGRATION ET NORMALISATION ==========
 
-  /// Normalise les champs d'un utilisateur pour assurer la cohérence
   Future<void> normalizeUserFields(String userId) async {
     return _handleRequest(() async {
       final doc = await _usersRef.doc(userId).get();
@@ -595,14 +901,12 @@ class FirestoreService {
 
       print('🟡 Normalisation des champs pour $userId');
 
-      // 1. Normaliser le nom - priorité à fullName
       final nameValue = data['fullName'] ?? data['fullname'] ?? data['name'] ?? data['displayName'];
       if (nameValue != null && nameValue.toString().isNotEmpty) {
         updates['fullName'] = nameValue.toString();
         print('  - Nom normalisé: ${nameValue.toString()}');
       }
 
-      // 2. Normaliser l'appartement
       final aptValue = data['apartmentNumber'] ??
           data['lot'] ??
           data['apartment'] ??
@@ -610,22 +914,20 @@ class FirestoreService {
           data['apt'];
       if (aptValue != null && aptValue.toString().isNotEmpty) {
         updates['apartmentNumber'] = aptValue.toString();
-        updates['lot'] = aptValue.toString(); // Garder pour compatibilité
+        updates['lot'] = aptValue.toString();
         print('  - Appartement normalisé: ${aptValue.toString()}');
       }
 
-      // 3. Normaliser le bâtiment
       final buildingValue = data['building'] ??
           data['batiment'] ??
           data['bâtiment'] ??
           data['bloc'];
       if (buildingValue != null && buildingValue.toString().isNotEmpty) {
         updates['building'] = buildingValue.toString();
-        updates['batiment'] = buildingValue.toString(); // Garder pour compatibilité
+        updates['batiment'] = buildingValue.toString();
         print('  - Bâtiment normalisé: ${buildingValue.toString()}');
       }
 
-      // 4. Normaliser l'étage
       final floorValue = data['floor'] ?? data['etage'] ?? data['floorNumber'];
       if (floorValue != null) {
         if (floorValue is int) {
@@ -633,32 +935,28 @@ class FirestoreService {
         } else {
           updates['floor'] = int.tryParse(floorValue.toString()) ?? 0;
         }
-        updates['etage'] = updates['floor']; // Garder pour compatibilité
+        updates['etage'] = updates['floor'];
         print('  - Étage normalisé: ${updates['floor']}');
       }
 
-      // 5. Normaliser les rôles
       if (data['roles'] != null || data['availableRoles'] != null || data['userRoles'] != null) {
         final roles = data['roles'] ?? data['availableRoles'] ?? data['userRoles'] ?? [];
         if (roles is List) {
           updates['roles'] = roles;
-          updates['availableRoles'] = roles; // Garder pour compatibilité
+          updates['availableRoles'] = roles;
           print('  - Rôles normalisés: $roles');
         }
       }
 
-      // 6. Normaliser la photo
       final photoValue = data['photoUrl'] ?? data['photoURL'] ?? data['photo_url'];
       if (photoValue != null && photoValue.toString().isNotEmpty) {
         updates['photoUrl'] = photoValue.toString();
         print('  - Photo normalisée');
       }
 
-      // 7. Normaliser le statut
       final statusValue = data['status'] ?? data['accountStatus'] ?? 'active';
       updates['status'] = statusValue.toString();
 
-      // Appliquer les mises à jour
       if (updates.isNotEmpty) {
         updates['lastNormalizedAt'] = FieldValue.serverTimestamp();
         updates['normalizationVersion'] = '1.0.0';
@@ -667,7 +965,6 @@ class FirestoreService {
         print('✅ Normalisation terminée pour $userId');
         print('   Champs mis à jour: ${updates.keys}');
 
-        // Logger l'activité
         await logActivity(userId, 'fields_normalized', details: {
           'updatedFields': updates.keys.toList(),
           'version': '1.0.0'
@@ -678,7 +975,6 @@ class FirestoreService {
     });
   }
 
-  /// Normalise tous les utilisateurs (à utiliser une seule fois)
   Future<void> normalizeAllUsers() async {
     return _handleRequest(() async {
       print('🟡 Début de la normalisation de tous les utilisateurs...');
@@ -697,7 +993,6 @@ class FirestoreService {
           errorCount++;
         }
 
-        // Petite pause pour éviter de surcharger Firestore
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
@@ -722,8 +1017,6 @@ class FirestoreService {
     }).toList();
   }
 
-
-  /// Récupère les statistiques des champs pour debug
   Future<Map<String, dynamic>> getUserFieldStats(String userId) async {
     return _handleRequest(() async {
       final doc = await _usersRef.doc(userId).get();
@@ -731,7 +1024,6 @@ class FirestoreService {
 
       final data = doc.data() as Map<String, dynamic>;
 
-      // Compter les champs par catégorie
       final nameFields = ['fullName', 'fullname', 'name', 'displayName'];
       final aptFields = ['apartmentNumber', 'lot', 'apartment', 'appartement', 'apt'];
       final buildingFields = ['building', 'batiment', 'bâtiment', 'bloc'];
@@ -811,7 +1103,6 @@ class FirestoreService {
     }, defaultValue: {});
   }
 
-  /// Récupère les statistiques pour tous les utilisateurs
   Future<Map<String, dynamic>> getAllUsersStats() async {
     return _handleRequest(() async {
       final users = await _usersRef.get();
@@ -827,7 +1118,6 @@ class FirestoreService {
           normalizedUsers++;
         }
 
-        // Vérifier les doublons de nom
         if (data.containsKey('fullName') &&
             (data.containsKey('fullname') || data.containsKey('name'))) {
           usersWithNameDuplicates++;
@@ -869,7 +1159,6 @@ class FirestoreService {
   Map<String, dynamic> _findDuplicates(Map<String, dynamic> data) {
     final duplicates = <String, dynamic>{};
 
-    // Vérifier les doublons de nom
     final nameValues = <String, dynamic>{};
     if (data.containsKey('fullName')) nameValues['fullName'] = data['fullName'];
     if (data.containsKey('fullname')) nameValues['fullname'] = data['fullname'];
@@ -879,7 +1168,6 @@ class FirestoreService {
       duplicates['name'] = nameValues;
     }
 
-    // Vérifier les doublons d'appartement
     final aptValues = <String, dynamic>{};
     if (data.containsKey('apartmentNumber')) aptValues['apartmentNumber'] = data['apartmentNumber'];
     if (data.containsKey('lot')) aptValues['lot'] = data['lot'];

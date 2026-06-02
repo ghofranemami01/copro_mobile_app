@@ -4,16 +4,7 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
-/// Default [FirebaseOptions] for use with your Firebase apps.
-///
-/// Example:
-/// ```dart
-/// import 'firebase_options.dart';
-/// // ...
-/// await Firebase.initializeApp(
-///   options: DefaultFirebaseOptions.currentPlatform,
-/// );
-/// ```
+/// Default FirebaseOptions for your app.
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
@@ -26,20 +17,19 @@ class DefaultFirebaseOptions {
         return ios;
       case TargetPlatform.macOS:
         return macos;
-      case TargetPlatform.windows:
-        return windows;
+
       case TargetPlatform.linux:
         throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for linux - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
+          'Linux not configured for Firebase.',
         );
       default:
         throw UnsupportedError(
-          'DefaultFirebaseOptions are not supported for this platform.',
+          'This platform is not supported.',
         );
     }
   }
 
+  // ---------------- WEB (CORRIGÉE) ----------------
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyDjOl_Oksp-qoYx31i_O6OBhtvmEhV67Ks',
     appId: '1:685310107759:web:ad8cea79fb8e8493e7ed9a',
@@ -50,39 +40,34 @@ class DefaultFirebaseOptions {
     measurementId: 'G-GF44CJRP26',
   );
 
+  // ---------------- ANDROID ----------------
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBn9w40eoegZfy2uvOpVTCdt9Riwq1vt0M',
     appId: '1:685310107759:android:253b465283c58eb7e7ed9a',
     messagingSenderId: '685310107759',
     projectId: 'syndic-copropriete-e961f',
-    storageBucket: 'syndic-copropriete-e961f.firebasestorage.app',
+    storageBucket: 'syndic-copropriete-e961f.appspot.com',
   );
 
+  // ---------------- IOS ----------------
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyCMYEseJ9v48tkiu4uMWXx7QXjpl3Q93LI',
     appId: '1:685310107759:ios:f8593ca62ab17458e7ed9a',
     messagingSenderId: '685310107759',
     projectId: 'syndic-copropriete-e961f',
-    storageBucket: 'syndic-copropriete-e961f.firebasestorage.app',
+    storageBucket: 'syndic-copropriete-e961f.appspot.com',
     iosBundleId: 'com.example.coproMobileApp',
   );
 
+  // ---------------- MACOS ----------------
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyCMYEseJ9v48tkiu4uMWXx7QXjpl3Q93LI',
     appId: '1:685310107759:ios:f8593ca62ab17458e7ed9a',
     messagingSenderId: '685310107759',
     projectId: 'syndic-copropriete-e961f',
-    storageBucket: 'syndic-copropriete-e961f.firebasestorage.app',
+    storageBucket: 'syndic-copropriete-e961f.appspot.com',
     iosBundleId: 'com.example.coproMobileApp',
   );
 
-  static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyDjOl_Oksp-qoYx31i_O6OBhtvmEhV67Ks',
-    appId: '1:685310107759:web:44551eb3532bb77ce7ed9a',
-    messagingSenderId: '685310107759',
-    projectId: 'syndic-copropriete-e961f',
-    authDomain: 'syndic-copropriete-e961f.firebaseapp.com',
-    storageBucket: 'syndic-copropriete-e961f.firebasestorage.app',
-    measurementId: 'G-PCMMNS9WHC',
-  );
+
 }

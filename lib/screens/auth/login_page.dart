@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../home/admin_home_page.dart';
 import 'first_login_change_password.dart';
-import '../role_selection/role_selection_page.dart';
 import '../home/home_page.dart';
 import 'forgot_password_page.dart';
 
@@ -49,6 +49,7 @@ class _LoginPageState extends State<LoginPage> {
       User? user = userCredential.user;
 
       if (user != null) {
+        // Vérifier si c'est le premier login
         bool isFirstLogin = user.metadata.creationTime == user.metadata.lastSignInTime;
 
         DocumentSnapshot userDoc = await FirebaseFirestore.instance
@@ -67,51 +68,56 @@ class _LoginPageState extends State<LoginPage> {
           selectedRole = userDoc.get('selectedRole');
         }
 
+        // Si l'utilisateur n'a pas de rôle, lui attribuer 'Copropriétaire' par défaut
         if (roles.isEmpty) {
-          roles = ['Copropriétaire'];
-          selectedRole = 'Copropriétaire';
+          roles = ['COPROPRIETAIRE'];
+          selectedRole = 'COPROPRIETAIRE';
 
           await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
             'email': user.email,
             'roles': roles,
             'selectedRole': selectedRole,
+            'availableRoles': roles,
             'firstLogin': isFirstLogin,
             'createdAt': FieldValue.serverTimestamp(),
             'lastLogin': FieldValue.serverTimestamp(),
-          });
+            'status': 'active',
+          }, SetOptions(merge: true));
         }
 
         if (isFirstLogin) {
+          // Premier login : rediriger vers changement de mot de passe
+          if (!mounted) return;
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
               builder: (context) => FirstLoginChangePasswordPage(
                 user: user,
                 availableRoles: roles,
-                selectedRole: selectedRole,
+                selectedRole: selectedRole ?? 'COPROPRIETAIRE',
               ),
             ),
           );
         } else {
-          if (roles.length > 1) {
+          // Login normal : rediriger selon le rôle
+          if (!mounted) return;
+
+          // Vérifier si l'utilisateur a un rôle ADMIN, PRESIDENT ou TRESORIER
+          if (selectedRole == 'ADMIN' ||
+              selectedRole == 'PRESIDENT' ||
+              selectedRole == 'TRESORIER') {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(
-                builder: (context) => RoleSelectionPage(
-                  user: user,
-                  availableRoles: roles,
-                  selectedRole: selectedRole,
-                ),
-              ),
+              MaterialPageRoute(builder: (context) => const AdminHomePage()),
             );
           } else {
+            // Sinon rediriger vers la page d'accueil normale
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (context) =>  HomePage()),
+              MaterialPageRoute(builder: (context) => const HomePage()),
             );
           }
         }
-
       }
     } on FirebaseAuthException catch (e) {
       String message = 'Erreur de connexion';
@@ -129,9 +135,11 @@ class _LoginPageState extends State<LoginPage> {
       _showSnackBar(message, Colors.red);
     } catch (e) {
       _showSnackBar('Erreur: $e', Colors.red);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
-
-    setState(() => _isLoading = false);
   }
 
   void _showSnackBar(String message, Color color) {
@@ -174,7 +182,7 @@ class _LoginPageState extends State<LoginPage> {
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                    gradient: const LinearGradient(
                       colors: [primaryDark, primaryLight],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -243,7 +251,7 @@ class _LoginPageState extends State<LoginPage> {
                         color: textSecondary,
                         fontSize: 14,
                       ),
-                      floatingLabelStyle: TextStyle(
+                      floatingLabelStyle: const TextStyle(
                         color: primaryDark,
                         fontWeight: FontWeight.w600,
                       ),
@@ -262,7 +270,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: primaryLight, width: 2),
+                        borderSide: const BorderSide(color: primaryLight, width: 2),
                       ),
                       filled: true,
                       fillColor: surfaceColor,
@@ -298,7 +306,7 @@ class _LoginPageState extends State<LoginPage> {
                         color: textSecondary,
                         fontSize: 14,
                       ),
-                      floatingLabelStyle: TextStyle(
+                      floatingLabelStyle: const TextStyle(
                         color: primaryDark,
                         fontWeight: FontWeight.w600,
                       ),
@@ -329,7 +337,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide(color: primaryLight, width: 2),
+                        borderSide: const BorderSide(color: primaryLight, width: 2),
                       ),
                       filled: true,
                       fillColor: surfaceColor,
@@ -381,7 +389,7 @@ class _LoginPageState extends State<LoginPage> {
                   height: 54,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(
+                    gradient: const LinearGradient(
                       colors: [primaryDark, primaryLight],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -424,10 +432,6 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                 ),
-
-                SizedBox(height: screenSize.height * 0.02),
-
-                // Lien d'inscription
 
                 SizedBox(height: screenSize.height * 0.02),
 
